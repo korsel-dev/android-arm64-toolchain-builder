@@ -1,0 +1,23 @@
+name: Package and validate toolchain
+description: Assemble the ARM64 sysroot, run smoke tests, optimize binaries, validate, and create checksummed archive.
+runs:
+  using: composite
+  steps:
+    - name: Assemble and prune the NDK r30 Android ARM64 sysroot
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/assemble-sysroot.sh"
+    - name: Check C and C++23 compilation and linking with the packaged compiler
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/test-toolchain.sh"
+    - name: Create compatibility names, strip ELF binaries, and prune nonessential files
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/optimize-binaries.sh"
+    - name: Create toolchain information file
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/write-toolchain-info.sh"
+    - name: Validate installation layout and ARM64 ELF files
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/validate-toolchain.sh"
+    - name: Package full toolchain using 90% of available memory for XZ
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/package-toolchain.sh"

@@ -1,0 +1,20 @@
+name: Set up ccache
+description: Install and configure ccache, including optional diagnostics.
+inputs:
+  ccache_debug:
+    description: Enable ccache debug logging.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install ccache 4.14.3
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/install-ccache.sh"
+    - name: Enable ccache debug diagnostics
+      if: inputs.ccache_debug == 'true'
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/enable-ccache-debug.sh"
+    - name: Prepare cache directories
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/prepare-cache-directories.sh"

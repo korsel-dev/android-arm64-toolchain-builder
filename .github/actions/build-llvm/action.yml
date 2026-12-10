@@ -1,0 +1,20 @@
+name: Build LLVM for Android ARM64
+description: Restore PCH files, build host TableGen tools, cross-compile LLVM, and collect PCH files.
+runs:
+  using: composite
+  steps:
+    - name: Restore cached PCH artifacts into build tree
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/restore-pch-cache.sh"
+    - name: Clone LLVM 23.1.6
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/clone-llvm.sh"
+    - name: Build native TableGen tools for the Ubuntu host
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/build-host-tools.sh"
+    - name: Cross-build LLVM, Clang, clang-repl, clangd, LLD and LLDB Server for Android ARM64
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/build-android-llvm.sh"
+    - name: Collect PCH artifacts for caching
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/collect-pch-cache.sh"

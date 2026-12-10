@@ -1,0 +1,20 @@
+name: Prepare Android NDK
+description: Download or reuse the pinned NDK r30, verify it, and prepare build directories.
+inputs:
+  cache_hit:
+    description: Whether the Android NDK cache was restored.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Download and verify Android NDK r30
+      if: inputs.cache_hit != 'true'
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/download-ndk.sh"
+    - name: Verify Android NDK r30 installation
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/verify-ndk.sh"
+    - name: Prepare directories and enable all available CPU workers
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/prepare-build-directories.sh"

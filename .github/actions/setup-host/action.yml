@@ -1,0 +1,14 @@
+name: Set up host build environment
+description: Free runner disk space, configure swap, and install host dependencies.
+runs:
+  using: composite
+  steps:
+    - name: Free disk space
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/free-disk-space.sh"
+    - name: Configure swap
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/configure-swap.sh"
+    - name: Install host build dependencies
+      shell: bash
+      run: bash "${GITHUB_WORKSPACE}/scripts/ci/install-host-dependencies.sh"

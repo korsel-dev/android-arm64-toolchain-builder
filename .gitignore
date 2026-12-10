@@ -1,0 +1,9 @@
+# Local build outputs and caches
+.ccache/
+build/
+android-ndk-r30/
+custom-toolchain-arm64/
+pch-artifacts/
+ccache-debug/
+*.tar.xz
+*.tar.xz.sha256
