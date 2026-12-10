@@ -1,0 +1,153 @@
+name: Build Full Android ARM64 Toolchain (NDK r30)
+
+# Trigger manually from the GitHub Actions tab and select the minimum Android API.
+on:
+  workflow_dispatch:
+    inputs:
+      android_api:
+        description: Android minimum API level
+        required: true
+        default: '34'
+        type: choice
+        options: ['34', '35', '36', '37']
+      ccache_debug:
+        description: Enable ccache debug logs and upload diagnostics artifact
+        required: false
+        default: false
+        type: boolean
+
+# Build artifacts need read-only repository access. The publish job overrides this.
+permissions:
+  contents: read
+
+# Cancels earlier runs on the same branch to avoid redundant builds.
+concurrency:
+  group: full-toolchain-android-arm64-r30-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Android ARM64 LLVM 23.1.6 Toolchain (NDK r30, API ${{ inputs.android_api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+    env:
+      LLVM_TAG: llvmorg-23.1.6
+      NDK_VERSION: 30.0.16248370
+      NDK_SHA1: 5107f898313790e449e87eee2183d9a20602dee9
+      ANDROID_API: ${{ inputs.android_api }}
+      PREFIX: ${{ github.workspace }}/custom-toolchain-arm64
+      NDK_HOME: ${{ github.workspace }}/android-ndk-r30
+      NDK_HOST: linux-x86_64
+      BUILD_ROOT: ${{ github.workspace }}/build
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      PCH_CACHE_DIR: ${{ github.workspace }}/pch-artifacts
+      CCACHE_DEBUGDIR: ${{ github.workspace }}/ccache-debug
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up host build environment
+        uses: ./.github/actions/setup-host
+
+      - name: Set up ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          ccache_debug: ${{ inputs.ccache_debug }}
+
+      # The caches stay in the orchestration workflow so their keys and restore outputs
+      # are visible here and the NDK cache-hit state can be passed to its composite action.
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-ccache-v4.14.3-${{ env.LLVM_TAG }}-api-${{ inputs.android_api }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-v4.14.3-${{ env.LLVM_TAG }}-api-${{ inputs.android_api }}-
+            ${{ runner.os }}-ccache-v4.14.3-${{ env.LLVM_TAG }}-
+
+      - name: Cache PCH artifacts
+        id: pch-cache
+        uses: actions/cache@v5
+        with:
+          path: pch-artifacts
+          key: ${{ runner.os }}-pch-${{ env.LLVM_TAG }}-ndk-${{ env.NDK_VERSION }}-api-${{ inputs.android_api }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ runner.os }}-pch-${{ env.LLVM_TAG }}-ndk-${{ env.NDK_VERSION }}-api-${{ inputs.android_api }}-
+
+      - name: Cache Android NDK r30
+        id: ndk-cache
+        uses: actions/cache@v5
+        with:
+          path: android-ndk-r30
+          key: ${{ runner.os }}-android-ndk-${{ env.NDK_VERSION }}-${{ env.NDK_SHA1 }}
+
+      - name: Prepare Android NDK
+        uses: ./.github/actions/prepare-ndk
+        with:
+          cache_hit: ${{ steps.ndk-cache.outputs.cache-hit }}
+
+      - name: Build LLVM for Android ARM64
+        uses: ./.github/actions/build-llvm
+
+      - name: Upload ccache debug diagnostics
+        if: always() && inputs.ccache_debug == true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ccache-debug-api-${{ inputs.android_api }}
+          path: ccache-debug/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Package and validate toolchain
+        uses: ./.github/actions/package-toolchain
+
+      # Preserve the two independently downloadable artifacts from the original workflow.
+      - name: Upload Android ARM64 toolchain archive artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-archive-api-${{ inputs.android_api }}
+          path: custom-toolchain-arm64-ndk-r30-llvm-23.1.6-api-${{ inputs.android_api }}.tar.xz
+          archive: false
+          if-no-files-found: error
+          retention-days: 31
+
+      - name: Upload Android ARM64 toolchain checksum artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-checksum-api-${{ inputs.android_api }}
+          path: custom-toolchain-arm64-ndk-r30-llvm-23.1.6-api-${{ inputs.android_api }}.tar.xz.sha256
+          archive: false
+          if-no-files-found: error
+          retention-days: 31
+
+  publish:
+    name: Publish Android ARM64 Toolchain Release (API ${{ inputs.android_api }})
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      LLVM_TAG: llvmorg-23.1.6
+      NDK_VERSION: 30.0.16248370
+      ANDROID_API: ${{ inputs.android_api }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download Android ARM64 toolchain archive artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: toolchain-archive-api-${{ inputs.android_api }}
+          path: ${{ github.workspace }}
+
+      - name: Download Android ARM64 toolchain checksum artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: toolchain-checksum-api-${{ inputs.android_api }}
+          path: ${{ github.workspace }}
+
+      - name: Publish Android ARM64 toolchain release
+        uses: ./.github/actions/publish-release
